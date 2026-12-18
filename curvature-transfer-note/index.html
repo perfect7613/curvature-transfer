@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facts move between language models under a rotation. Curvature mostly does not.</title>
+<meta name="description" content="An experiment on eight model pairs from 0.8B to 9B parameters: the rotation that carries facts between language models carries their curvature only within a model family.">
+<meta property="og:title" content="Facts move between language models under a rotation. Curvature mostly does not.">
+<meta property="og:description" content="Eight model pairs, 0.8B to 9B parameters. Facts transfer in all of them. Curvature transfers only within a family, and mostly as a by-product of shared high-variance directions.">
+<meta property="og:type" content="article">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#f3efe4; --paper2:#eae5d6; --ink:#16171b; --soft:#4b4a45; --mute:#8b8676; --rule:#cfc8b4;
+  --hot:#d2452c; --cool:#1f5a86; --grey:#a9a493; --night:#121419; --night2:#1b1e26;
+  --serif:"Newsreader",Georgia,serif; --display:"Instrument Serif","Newsreader",Georgia,serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:19px;line-height:1.58;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(rgba(22,23,27,.045) 1px,transparent 1px);background-size:5px 5px}
+a{color:inherit;text-decoration-color:var(--hot);text-underline-offset:3px;text-decoration-thickness:1.5px}
+a:hover{color:var(--hot)}
+.col{max-width:700px;margin:0 auto;padding:0 22px}
+.wide{max-width:1040px;margin:0 auto;padding:0 22px}
+header.top{padding:74px 0 30px;border-bottom:1px solid var(--rule)}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--hot);margin:0 0 22px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(40px,6.4vw,74px);line-height:1.02;letter-spacing:-.012em;margin:0 0 22px;max-width:15ch}
+h1 em{color:var(--hot);font-style:italic}
+.dek{font-size:22px;color:var(--soft);max-width:34em;margin:0 0 26px}
+.by{font-family:var(--mono);font-size:13px;color:var(--mute)}
+h2{font-family:var(--display);font-weight:400;font-size:36px;line-height:1.1;margin:64px 0 14px}
+h2 .n{font-family:var(--mono);font-size:12px;color:var(--hot);letter-spacing:.12em;display:block;margin-bottom:8px}
+p{margin:0 0 18px}
+ul,ol{margin:0 0 18px;padding-left:22px}
+li{margin-bottom:9px}
+code,.num{font-family:var(--mono);font-size:.84em}
+.short{margin:38px 0 8px;padding:22px 26px 10px;background:var(--paper2);border-left:3px solid var(--hot)}
+.short h3{font-family:var(--mono);font-weight:500;font-size:12px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 12px;color:var(--soft)}
+.eq{font-family:var(--mono);font-size:16px;background:var(--paper2);padding:14px 18px;margin:0 0 18px;overflow-x:auto;white-space:nowrap}
+figure{margin:38px 0 34px}
+figcaption{font-size:15.5px;line-height:1.45;color:var(--soft);margin-top:12px;max-width:700px}
+figcaption b{font-family:var(--mono);font-weight:500;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);margin-right:6px}
+.chart{background:#faf7ef;border:1px solid var(--rule);padding:18px 14px 10px}
+.chart{overflow-x:auto}
+.chart svg{display:block;width:100%;min-width:760px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-family:var(--mono);font-size:12px;color:var(--soft);margin:0 0 10px 4px}
+.legend i{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px}
+/* 3D stage */
+.stage{background:var(--night);color:#e9e6dc;padding:26px 26px 20px;border-radius:2px;position:relative;overflow:hidden}
+.stage:before{content:"";position:absolute;inset:0;background:radial-gradient(900px 380px at 78% 0%,rgba(210,69,44,.16),transparent 60%),radial-gradient(700px 360px at 8% 100%,rgba(31,90,134,.28),transparent 60%);pointer-events:none}
+.bowls{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:relative}
+.bowl{position:relative}
+.bowl canvas{width:100%;aspect-ratio:1.12/1;display:block;cursor:grab;touch-action:none}
+.bowl canvas:active{cursor:grabbing}
+.tag{position:absolute;left:4px;top:0;font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#a9aab3}
+.tag strong{display:block;color:#fff;font-weight:500;letter-spacing:.04em;text-transform:none;font-size:14px;margin-top:3px}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;position:relative}
+.modes button{font-family:var(--mono);font-size:12.5px;color:#cfd0d6;background:transparent;border:1px solid #3a3e4a;padding:8px 12px;cursor:pointer;border-radius:2px;transition:all .18s}
+.modes button:hover{border-color:#8a8fa0;color:#fff}
+.modes button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
+.readout{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid #2b2f3a;position:relative}
+.readout .big{font-family:var(--display);font-size:64px;line-height:.9;color:#fff}
+.readout .big small{font-size:26px;color:#a9aab3}
+.readout p{font-size:15.5px;line-height:1.4;color:#c4c5cc;margin:0}
+.readout canvas{width:190px;height:96px}
+.rd{display:flex;gap:20px;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 6px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--rule);text-align:right;font-family:var(--mono);font-size:13.5px}
+th:first-child,td:first-child{text-align:left;font-family:var(--serif);font-size:15.5px}
+th{font-weight:500;color:var(--soft);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;vertical-align:bottom}
+tr.sep td{border-top:2px solid var(--ink)}
+td.win{color:var(--hot);font-weight:500}
+.tablewrap{overflow-x:auto}
+.note{font-size:15.5px;color:var(--soft)}
+footer{margin:70px 0 0;padding:30px 0 70px;border-top:1px solid var(--rule);font-size:15.5px;color:var(--soft)}
+footer ol{padding-left:20px}
+@media (max-width:720px){
+  body{font-size:18px} .bowls{grid-template-columns:1fr} .readout{grid-template-columns:1fr} h2{font-size:31px} .stage{padding:20px 14px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .rise{opacity:0;transform:translateY(14px);animation:rise .8s cubic-bezier(.2,.7,.2,1) forwards}
+  .rise:nth-child(2){animation-delay:.08s}.rise:nth-child(3){animation-delay:.16s}.rise:nth-child(4){animation-delay:.24s}
+  @keyframes rise{to{opacity:1;transform:none}}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wide">
+    <p class="kicker rise">Research note · 18 December 2026</p>
+    <h1 class="rise">Facts move between language models under a rotation. <em>Curvature mostly does not.</em></h1>
+    <p class="dek rise">An experiment on eight model pairs, from 0.8B to 9B parameters, asking whether the rotation that lets one model read another's facts also carries over what the model is sensitive to.</p>
+    <p class="by rise">Amey Muke</p>
+  </div>
+</header>
+
+<main>
+<div class="col">
+
+  <div class="short">
+    <h3>Short version</h3>
+    <ul>
+      <li>I reproduced the Plato's Key result on eight donor and recipient pairs. A rotation plus one scale moves a fact from one model into another 17 to 36% of the time. The controls manage 1 to 3%.</li>
+      <li>The same rotation carries the donor's most sensitive directions, its curvature, into the recipient only when both models come from the same family. Across families the transferred directions do little better than a random rotation, and at 9B no better.</li>
+      <li>Most of what does transfer is explained by high-variance directions, which the two models share anyway. Curvature beat that baseline in two of the three same-family pairs and in none of the other five.</li>
+      <li>One follow-up on two pairs suggests curvature lines up better under a rotation fitted on gradients than under the one fitted on activations. It is a single seed and I have not replicated it.</li>
+    </ul>
+  </div>
+
+  <h2><span class="n">01</span>The question</h2>
+  <p><a href="https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key">Plato's Key</a> showed that one language model can use another model's hidden state for a fact after a rotation and a single rescaling, with no training. Take the donor's state at "France", rotate it, write it into the recipient where it was reading "Germany", and the recipient answers "Paris".</p>
+  <p>If the recipient's hidden states really are a rotated copy of the donor's, more than facts should carry over. The directions along which the donor's output changes fastest should, once rotated, be the directions along which the recipient's output changes fastest. I wanted to know whether that holds.</p>
+  <p>"Changes fastest" is what I mean by curvature: push a hidden state a short distance in some direction and measure how far the model's next-token distribution moves. <a href="https://arxiv.org/abs/2510.24256">Merullo et al. at Goodfire</a> and <a href="https://arxiv.org/abs/2610.16161">Bernstein et al.</a> use the same quantity in weight space, where high-curvature directions hold computation that many inputs share and low-curvature directions hold memorized content. That made it a natural thing to test for sharing between models.</p>
+</div>
+
+<div class="wide">
+  <figure>
+    <div class="stage">
+      <div class="bowls">
+        <div class="bowl"><div class="tag">Donor<strong>its steepest direction</strong></div><canvas id="cA"></canvas></div>
+        <div class="bowl"><div class="tag">Recipient<strong>that direction after rotation</strong></div><canvas id="cB"></canvas></div>
+      </div>
+      <div class="modes" id="modes" role="group" aria-label="Which rotation and model pair"></div>
+      <div class="readout">
+        <div class="rd"><div class="big"><span id="pct">52</span><small>%</small></div><canvas id="slice" width="380" height="192"></canvas></div>
+        <p id="rtext"></p>
+      </div>
+    </div>
+    <figcaption><b>Figure 1</b>Each bowl is a two-dimensional cartoon of one model's sensitivity at one layer: steep along one direction and nearly flat along the other. The dashed line on the right is the recipient's own steepest direction. The bright line is the donor's steepest direction after rotation, drawn at the angle that makes the cartoon's sensitivity equal the share measured in the nudge test (section 03). The small plot shows the loss rising along each line. Drag to turn the bowls.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <h2><span class="n">02</span>What I measured</h2>
+  <p>Write the map between the two models as</p>
+  <div class="eq">z_B ≈ μ_B + s · R (z_A − μ_A)</div>
+  <p>with R a rotation and s one number. Let G be the Fisher information of the residual stream at a layer: the average outer product of the gradient of the log-probability of a token sampled from the model, taken with respect to the hidden state. If the map above were exact, the chain rule would give</p>
+  <div class="eq">G_B = R · G_A · Rᵀ / s²</div>
+  <p>so the donor's eigenvectors of G, rotated by R, should be the recipient's. Each run tests that in four steps.</p>
+  <ol>
+    <li>Fit the rotation. I take the hidden state at the last subject token for CounterFact facts in both models and solve orthogonal Procrustes on about 15,400 training facts. The layer in each model is picked from nine candidates by transfer accuracy on validation facts. I also fit a second rotation on 12,000 ordinary WikiText tokens that cover the same characters in both tokenizers. Below I call these the fact rotation and the text rotation.</li>
+    <li>Check that facts transfer. The rotated donor state is written into the recipient while it reads a different subject of the same relation. A swap counts if the recipient's next token becomes the donor's answer. Each run has 258 to 405 test swaps.</li>
+    <li>Measure curvature. I compute G in both models at the chosen layers on 1,500 WikiText-2 paragraphs, about 172,000 token positions.</li>
+    <li>Nudge the recipient. On 128 held-out paragraphs I move one hidden state along a direction by 0.3 times the layer's RMS activation spread and add up the KL divergence over the following tokens. I do this for the donor's top curvature directions after rotation (eight directions sampled from the top eleven) and report the result as a share of what the recipient's own top curvature directions produce.</li>
+  </ol>
+  <p>The controls are a random rotation, a rotation fitted on shuffled pairs, random directions, and a variance baseline: the donor's top principal components of activation, pushed through the same rotation. The last one matters most. Two models can share their high-variance directions without sharing anything specific to curvature.</p>
+  <p>The models are Qwen3.5 at 0.8B, 2B and 9B, Qwen2.5 at 1.5B and 7B, and SmolLM2 at 1.7B, all base checkpoints in full precision. The thirteen main runs took about six H100-hours.</p>
+
+  <h2><span class="n">03</span>Facts transfer in every pair</h2>
+  <p>The rotation moved facts in all eight pairs. Transfer accuracy ranges from 17 to 36%, against 29 to 44% when the recipient's own state for the other subject is swapped in. Random and shuffled rotations stay under 3%.</p>
+</div>
+
+<div class="wide">
+  <figure>
+    <div class="chart">
+      <div class="legend"><span><i style="background:var(--ink)"></i>rotated donor state</span><span><i style="background:none;border-left:3px solid var(--hot);width:3px"></i>self-swap (recipient's own state)</span><span><i style="background:var(--grey)"></i>best control</span></div>
+      <svg id="f2"></svg>
+    </div>
+    <figcaption><b>Figure 2</b>Share of test swaps in which the recipient gives the donor's answer. Pairs above the line are within the Qwen3.5 family. Pairs with three or two seeds show the mean.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <p>The weakest pair is Qwen2.5-7B into Qwen3.5-9B, at 17% against a self-swap of 44%. These base models recall only 11 to 17% of CounterFact under my check, which requires the first answer token to be the top prediction, so the test sets are a few hundred swaps each.</p>
+
+  <h2><span class="n">04</span>Curvature transfers inside a family and not across</h2>
+  <p>Within the Qwen3.5 family, the donor's top curvature directions produce 46 to 51% of the recipient's own effect under the text rotation. A random rotation gives about 8%. Between families the share falls to 11 to 22%, with the random rotation at 7 to 10%. For Qwen2.5-7B into Qwen3.5-9B it is 11% against 9.5%, which is no transfer at all.</p>
+</div>
+
+<div class="wide">
+  <figure>
+    <div class="chart">
+      <div class="legend"><span><i style="background:var(--hot)"></i>donor's top curvature directions</span><span><i style="background:var(--cool)"></i>donor's top variance directions</span><span><i style="background:var(--grey)"></i>curvature directions, random rotation</span></div>
+      <svg id="f3"></svg>
+    </div>
+    <figcaption><b>Figure 3</b>Output shift in the recipient when nudged along rotated donor directions, as a share of the shift along the recipient's own top curvature directions. Text rotation, nudge of 0.3 RMS. The pair Qwen3.5-2B into SmolLM2-1.7B is left out: see the note below.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <p>Qwen2.5 into Qwen3.5 behaves like a cross-family pair. The two generations use different tokenizers and Qwen3.5 mixes linear and full attention layers, so the family resemblance in name does not extend to the residual stream.</p>
+  <p class="note">The eighth pair, Qwen3.5-2B into SmolLM2-1.7B, gives shares under 2% for everything. SmolLM2's own top curvature directions move its output about 400 times more than the other models' do, which makes every transferred direction look negligible. I have not worked out why, and I do not draw anything from that pair.</p>
+
+  <h2><span class="n">05</span>Variance explains most of what transfers</h2>
+  <p>In Figure 3 the blue bars are often as tall as the red ones. The donor's high-variance directions, rotated the same way, move the recipient's output by 25 to 63% of its own effect, and they beat the curvature directions in every cross-family pair and in one of the three same-family pairs.</p>
+  <p>A second measure says the same thing without any nudging. The table asks how much of the recipient's top 16 curvature directions, by curvature mass, lies inside a 16-dimensional subspace chosen four different ways.</p>
+  <div class="tablewrap">
+  <table id="t1">
+    <thead><tr><th>Pair</th><th>Donor curvature, rotated</th><th>Donor variance, rotated</th><th>Recipient's own variance</th><th>Random rotation</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  </div>
+  <p class="note">Percent of the recipient's top-16 curvature captured. Red marks the pairs where rotated curvature beats rotated variance.</p>
+  <p>The third column explains why. The recipient's own high-variance directions capture as much of its top curvature as anything brought over from the donor. So a rotation that aligns high-variance directions, which is what Procrustes on activations does, will look like it transfers curvature whether or not the two models share any. On this measure curvature adds something beyond variance in two same-family pairs, by 2 to 7 points, and nothing elsewhere.</p>
+  <p>My first run, on Qwen3.5-0.8B into 2B alone and without the variance baseline, looked like a clear yes. It was the baseline and the cross-family pairs that changed the answer.</p>
+</div>
+
+<div class="wide">
+  <figure>
+    <div class="chart">
+      <div class="legend"><span><i style="background:var(--ink)"></i>recipient's own directions</span><span><i style="background:var(--hot)"></i>donor's directions, rotated</span><span><i style="background:var(--grey)"></i>donor's directions, random rotation</span></div>
+      <svg id="f4"></svg>
+    </div>
+    <figcaption><b>Figure 4</b>Output shift along single directions, ordered from the highest-curvature direction (rank 1) to the lowest. Both axes are logarithmic. Within the family the rotated donor directions follow the recipient's own curve at a lower level. Across families they are much flatter and sit close to the random rotation.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <h2><span class="n">06</span>A rotation fitted on gradients does better</h2>
+  <p>Everything above uses a rotation fitted on activations. Curvature is built from gradients, so I ran one more test: fit a rotation directly on paired gradients. For tokens that cover the same characters in both models, I took the gradient of the text's log-likelihood with respect to the hidden state, solved Procrustes on 8,040 pairs, and repeated the nudge test on held-out text.</p>
+</div>
+
+<div class="wide">
+  <figure>
+    <div class="chart">
+      <div class="legend"><span><i style="background:var(--hot)"></i>curvature directions</span><span><i style="background:var(--cool)"></i>variance directions</span><span><i style="background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 5px)"></i>hatched: rotation fitted on gradients</span></div>
+      <svg id="f5"></svg>
+    </div>
+    <figcaption><b>Figure 5</b>The nudge test with two rotations. Solid bars use the rotation fitted on activations and hatched bars the one fitted on gradients. One seed per pair. The grey line marks the random rotation.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <p>Under the gradient rotation the donor's curvature directions reach 34% across families, up from 18%, and 65% within the family, up from 52%. The variance directions go the other way and lose a third to a half of their effect. Each rotation is better at its own kind of direction, in both pairs.</p>
+  <p>I would not lean on this yet. It is one seed on two pairs of models under 2.5B parameters, and the cross-family gain over the variance baseline is seven points. One number also cuts against a clean story: on held-out tokens the activation rotation aligns raw gradients almost as well as the gradient rotation does, with a mean cosine of 0.175 against 0.191. The two rotations may differ mainly on the few top curvature directions.</p>
+  <p>If it holds up, models would share two alignments, one for what they represent and one for what they are sensitive to. <a href="https://arxiv.org/abs/2611.33304">Murphy and Brostow</a> report that gradient-derived word vectors in different models agree up to a rotation, which points the same way.</p>
+
+  <h2><span class="n">07</span>Limits</h2>
+  <ul>
+    <li>The largest model is 9B and every checkpoint is a base model. I did not test instruction-tuned models.</li>
+    <li>Five of the eight pairs have one seed. The two that carry the main comparison have three.</li>
+    <li>"Same family" means one family, Qwen3.5, whose models share a tokenizer and training data. Shared curvature there may reflect shared training more than anything about curvature.</li>
+    <li>Curvature is measured in the residual stream, on Wikipedia text, with labels sampled from the model. The weight-space curvature that the Goodfire and Bernstein papers use is a different object and I did not test it.</li>
+    <li>The nudge test runs at the layers chosen for fact transfer, which may not be the best layers for curvature.</li>
+    <li>The fact rotation for Qwen2.5-7B into Qwen3.5-9B is weak, so that pair's curvature result is partly confounded. Its variance directions still transfer at 49%, which suggests the text rotation itself is sound.</li>
+  </ul>
+
+  <h2><span class="n">08</span>Code and data</h2>
+  <p>Everything is in <a href="https://github.com/perfect7613/curvature-transfer">github.com/perfect7613/curvature-transfer</a>. One script runs a pair end to end on <a href="https://modal.com">Modal</a>. The per-run results, including every per-direction measurement behind the figures, are JSON files.</p>
+  <ul>
+    <li><a href="code/curv_transfer.py">curv_transfer.py</a>: fact transfer, Fisher, rotations, nudge test</li>
+    <li><a href="code/analyze.py">analyze.py</a>: the subspace comparison in section 05</li>
+    <li><a href="code/summarize.py">summarize.py</a>: prints one table from the result files</li>
+    <li>Result files: <span id="rlist"></span></li>
+  </ul>
+</div>
+
+<footer>
+  <div class="col">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Cheng, Liu, Yau and Ré. <a href="https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key">Plato's Key</a>. Hazy Research blog, November 2026.</li>
+      <li>Merullo, Vatsavaya, Bushnaq and Lewis. <a href="https://arxiv.org/abs/2510.24256">From Memorization to Reasoning in the Spectrum of Loss Curvature</a>. 2025.</li>
+      <li>Bernstein, Goddard, Di Carlo, Ngampruetikorn and Schwab. <a href="https://arxiv.org/abs/2610.16161">Fisher information and the geometry of memorization in neural networks</a>. 2026.</li>
+      <li>Murphy and Brostow. <a href="https://arxiv.org/abs/2611.33304">The Platonic Representation Hypothesis in Jacobian-Space</a>. 2026.</li>
+      <li>Ide et al. <a href="https://kohsukeide.github.io/blog/posts/weight-edit-files/">You Can Move Weight Edits from a Tiny LLM to Models up to 64× Bigger</a>. December 2026.</li>
+      <li>Ulukaya. <a href="https://ulukaya.dev/posts/platos-key-benchmarks">Measuring Plato's Key</a>. December 2026. Fitting on all training facts follows this post.</li>
+      <li>Meng et al. <a href="https://arxiv.org/abs/2202.05262">Locating and Editing Factual Associations in GPT</a>. 2022. Source of CounterFact.</li>
+    </ol>
+    <p>AI coding tools were used in this work.</p>
+  </div>
+</footer>
+</main>
+
+<script src="data.js"></script>
+<script>
+(function(){
+const D=window.DATA, NS="http://www.w3.org/2000/svg";
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C={ink:css('--ink'),hot:css('--hot'),cool:css('--cool'),grey:css('--grey'),soft:css('--soft'),rule:css('--rule'),mute:css('--mute')};
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e}
+const name=p=>p.donor+" → "+p.recipient;
+const MONO='"IBM Plex Mono",monospace', SER='"Newsreader",serif';
+
+// horizontal grouped bars -------------------------------------------------
+function hbars(id,rows,series,xmax,opts){
+  opts=opts||{};const svg=document.getElementById(id);const W=1000,L=250,R=56,bh=opts.bh||13,gap=3,rowGap=20;
+  const rowH=series.filter(s=>!s.tick).length*(bh+gap)+rowGap;let y=30;const ys=[];
+  rows.forEach((r,i)=>{if(r.sepBefore)y+=22;ys.push(y);y+=rowH});
+  const H=y+18;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const x=v=>L+(W-L-R)*v/xmax;
+  for(let t=0;t<=xmax;t+=opts.step||10){el('line',{x1:x(t),x2:x(t),y1:18,y2:H-22,stroke:C.rule,'stroke-width':1},svg);el('text',{x:x(t),y:H-6,'text-anchor':'middle','font-family':MONO,'font-size':12,fill:C.mute},svg,t+'%')}
+  rows.forEach((r,i)=>{
+    const y0=ys[i];
+    if(r.sepBefore){el('line',{x1:0,x2:W,y1:y0-17,y2:y0-17,stroke:C.ink,'stroke-width':1.5},svg);el('text',{x:0,y:y0-23,'font-family':MONO,'font-size':11,'letter-spacing':'1.2',fill:C.soft},svg,r.sepBefore.toUpperCase())}
+    if(i===0&&opts.firstLabel)el('text',{x:0,y:14,'font-family':MONO,'font-size':11,'letter-spacing':'1.2',fill:C.soft},svg,opts.firstLabel.toUpperCase());
+    const nb=series.filter(s=>!s.tick).length;
+    el('text',{x:L-12,y:y0+nb*(bh+gap)/2+3,'text-anchor':'end','font-family':SER,'font-size':16,fill:C.ink},svg,r.label);
+    if(r.sub)el('text',{x:L-12,y:y0+nb*(bh+gap)/2+18,'text-anchor':'end','font-family':MONO,'font-size':10.5,fill:C.mute},svg,r.sub);
+    let k=0;series.forEach(s=>{
+      const v=r[s.key];
+      if(s.tick){el('line',{x1:x(v),x2:x(v),y1:y0-3,y2:y0+nb*(bh+gap)+1,stroke:s.color,'stroke-width':3},svg);return}
+      const yy=y0+k*(bh+gap);k++;
+      const rect=el('rect',{x:L,y:yy,width:Math.max(1,x(v)-L),height:bh,fill:s.hatch?`url(#${s.hatch})`:s.color},svg);
+      if(s.hatch)el('rect',{x:L,y:yy,width:Math.max(1,x(v)-L),height:bh,fill:'none',stroke:s.color,'stroke-width':1},svg);
+      el('text',{x:x(v)+6,y:yy+bh-2,'font-family':MONO,'font-size':11.5,fill:s.color===C.grey?C.mute:s.color},svg,(s.fmt||(z=>Math.round(z)))(v)+(s.suffix||''));
+    });
+    if(opts.line){const v=r[opts.line];el('line',{x1:x(v),x2:x(v),y1:y0-4,y2:y0+nb*(bh+gap)+2,stroke:C.grey,'stroke-width':2,'stroke-dasharray':'3 3'},svg)}
+  });
+}
+function hatch(svg,id,color){const d=el('defs',{},svg);const p=el('pattern',{id,width:6,height:6,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'},d);el('rect',{width:6,height:6,fill:'#faf7ef'},p);el('rect',{width:2.4,height:6,fill:color},p)}
+
+const P=D.pairs.map((p,i)=>Object.assign({},p,{label:name(p),sub:p.seeds>1?p.seeds+' seeds, n='+Math.round(p.n):'n='+Math.round(p.n),sepBefore:(i>0&&p.fam!==D.pairs[i-1].fam)?'different family or generation':null}));
+hbars('f2',P,[{key:'transfer',color:C.ink},{key:'ctrl',color:C.grey},{key:'self',color:C.hot,tick:true}],50,{firstLabel:'same family (Qwen3.5)',bh:13});
+hbars('f3',P.filter(p=>p.recipient!=='SmolLM2-1.7B').map(p=>Object.assign({},p,{sub:null})),[{key:'curv',color:C.hot},{key:'var',color:C.cool},{key:'rnd',color:C.grey}],70,{firstLabel:'same family (Qwen3.5)'});
+
+// table
+const tb=document.querySelector('#t1 tbody');
+D.pairs.forEach((p,i)=>{const tr=document.createElement('tr');if(i>0&&p.fam!==D.pairs[i-1].fam)tr.className='sep';
+  const win=p.cap_f>p.cap_v;
+  tr.innerHTML=`<td>${name(p)}</td><td class="${win?'win':''}">${Math.round(p.cap_f)}</td><td>${Math.round(p.cap_v)}</td><td>${Math.round(p.cap_own)}</td><td>${Math.round(p.cap_r)}</td>`;tb.appendChild(tr)});
+
+// spectrum small multiples (log-log) -------------------------------------
+(function(){
+  const svg=document.getElementById('f4');const W=1000,H=360,pad={l:64,r:18,t:36,b:44},gapX=56;const pw=(W-pad.l-pad.r-gapX)/2;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const panels=[['same','Same family: Qwen3.5-0.8B → Qwen3.5-2B'],['cross','Across families: SmolLM2-1.7B → Qwen3.5-2B']];
+  const ymin=0.008,ymax=0.6,xmax=2048;
+  panels.forEach(([k,title],pi)=>{
+    const S=D.spec[k],x0=pad.l+pi*(pw+gapX);
+    const x=r=>x0+pw*Math.log10(r+1)/Math.log10(xmax+1), y=v=>pad.t+(H-pad.t-pad.b)*(1-(Math.log10(Math.max(v,ymin))-Math.log10(ymin))/(Math.log10(ymax)-Math.log10(ymin)));
+    el('text',{x:x0,y:18,'font-family':SER,'font-size':17,fill:C.ink},svg,title);
+    [0.01,0.03,0.1,0.3].forEach(t=>{el('line',{x1:x0,x2:x0+pw,y1:y(t),y2:y(t),stroke:C.rule},svg);if(pi===0)el('text',{x:x0-8,y:y(t)+4,'text-anchor':'end','font-family':MONO,'font-size':12,fill:C.mute},svg,t)});
+    [1,10,100,1000].forEach(t=>{el('text',{x:x(t-1),y:H-22,'text-anchor':'middle','font-family':MONO,'font-size':12,fill:C.mute},svg,t)});
+    el('text',{x:x0+pw/2,y:H-4,'text-anchor':'middle','font-family':MONO,'font-size':11,'letter-spacing':'1',fill:C.soft},svg,'DIRECTION RANK BY CURVATURE');
+    const line=(xs,vs,color,w)=>{el('path',{d:vs.map((v,i)=>(i?'L':'M')+x(xs[i]).toFixed(1)+' '+y(v).toFixed(1)).join(' '),fill:'none',stroke:color,'stroke-width':w,'stroke-linejoin':'round'},svg);vs.forEach((v,i)=>el('circle',{cx:x(xs[i]),cy:y(v),r:w>2?2.6:2,fill:color},svg))};
+    line(S.ranks,S.rand,C.grey,1.6);line(S.ranks_own,S.own,C.ink,2);line(S.ranks,S.donor,C.hot,2.6);
+  });
+  el('text',{x:14,y:H/2,'text-anchor':'middle','font-family':MONO,'font-size':11,'letter-spacing':'1',fill:C.soft,transform:`rotate(-90 14 ${H/2})`},svg,'OUTPUT SHIFT (KL)');
+})();
+
+// gradient rotation chart
+(function(){
+  const svg=document.getElementById('f5');hatch(svg,'hh',C.hot);hatch(svg,'hc',C.cool);
+  const rows=D.grad.map((g,i)=>Object.assign({},g,{label:g.pair,sub:g.fam==='same'?'same family':'across families'}));
+  hbars('f5',rows,[{key:'curv_act',color:C.hot},{key:'curv_grad',color:C.hot,hatch:'hh'},{key:'var_act',color:C.cool},{key:'var_grad',color:C.cool,hatch:'hc'}],70,{line:'rnd',bh:15});
+})();
+
+// results list
+document.getElementById('rlist').innerHTML=D.pairs.map(p=>Array.from({length:p.seeds},(_,s)=>{const f=`${p.donor.replace(/^(Qwen3\.5-[\d.]+B)$/,'$1-Base')}__${p.recipient.replace(/^(Qwen3\.5-[\d.]+B)$/,'$1-Base')}__s${s}.json`;return `<a href="results/${f}">${p.donor}→${p.recipient} s${s}</a>`}).join(', ')).join(', ')+', <a href="results/SmolLM2-1.7B__Qwen3.5-2B-Base__s0__grad.json">gradient test (cross)</a>, <a href="results/Qwen3.5-0.8B-Base__Qwen3.5-2B-Base__s0__grad.json">gradient test (same)</a>, <a href="results/analysis.json">analysis.json</a>';
+
+// ---------------- 3D bowls ----------------
+const K1=1.6,K2=0.08,RATIO=K2/K1;
+const g=D.grad, same=g.find(x=>x.fam==='same'), cross=g.find(x=>x.fam==='cross');
+const MODES=[
+ {label:'Same family · activation rotation',s:same.curv_act,t:`Qwen3.5-0.8B into Qwen3.5-2B. The donor's steepest directions land close to the recipient's. Nudging along them moves the recipient's output about half as much as its own steepest directions do.`},
+ {label:'Same family · gradient rotation',s:same.curv_grad,t:`The same pair with a rotation fitted on gradients (section 06, one seed). The donor's directions land closer still.`},
+ {label:'Across families · activation rotation',s:cross.curv_act,t:`SmolLM2-1.7B into Qwen3.5-2B. Facts transfer at 32% here, but the donor's steepest directions land mostly on the recipient's flat side.`},
+ {label:'Across families · gradient rotation',s:cross.curv_grad,t:`The same cross-family pair with the gradient rotation (section 06, one seed). Better than the activation rotation, and still far from the recipient's own.`},
+ {label:'Random rotation',s:(same.rnd+cross.rnd)/2,t:`The control. A random rotation puts the donor's steepest direction almost exactly on the recipient's flat direction in this cartoon.`}
+];
+const deltaFor=s=>{const c2=Math.min(1,Math.max(0,(s/100-RATIO)/(1-RATIO)));return Math.acos(Math.sqrt(c2))};
+let mode=0,delta=deltaFor(MODES[0].s),target=delta,shown=MODES[0].s;
+const view={yaw:-0.55,el:0.62,drag:false,auto:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+const TA=0.45,TB=-0.75;
+function surf(x,y,th){const u=x*Math.cos(th)+y*Math.sin(th),v=-x*Math.sin(th)+y*Math.cos(th);return 0.5*(K1*u*u+K2*v*v)}
+function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
+const LOW=[24,52,84],MID=[86,70,110],HIGH=[224,86,56];
+function col(t){t=Math.min(1,Math.max(0,t));const c=t<.5?mix(LOW,MID,t*2):mix(MID,HIGH,(t-.5)*2);return `rgb(${c[0]},${c[1]},${c[2]})`}
+function setup(c){const dpr=Math.min(2,window.devicePixelRatio||1),r=c.getBoundingClientRect();c.width=r.width*dpr;c.height=r.height*dpr;const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return {ctx,w:r.width,h:r.height}}
+function drawBowl(c,th,lines,ball){
+  const {ctx,w,h}=setup(c);ctx.clearRect(0,0,w,h);
+  const S=Math.min(w*0.37,h*0.46),cx=w/2,cy=h*0.54,cyw=Math.cos(view.yaw),syw=Math.sin(view.yaw),se=Math.sin(view.el),ce=Math.cos(view.el),HZ=0.85;
+  const pr=(x,y,z)=>{const X=x*cyw-y*syw,Y=x*syw+y*cyw;return [cx+S*X,cy+S*(Y*se-z*HZ*ce)+S*0.22,Y]};
+  const NR=13,NSG=56,quads=[];
+  for(let i=0;i<NR;i++)for(let j=0;j<NSG;j++){
+    const r0=i/NR,r1=(i+1)/NR,a0=j/NSG*2*Math.PI,a1=(j+1)/NSG*2*Math.PI;
+    const pts=[[r0,a0],[r1,a0],[r1,a1],[r0,a1]].map(([r,a])=>{const x=r*Math.cos(a),y=r*Math.sin(a),z=surf(x,y,th);return [x,y,z]});
+    const pp=pts.map(p=>pr(p[0],p[1],p[2]));const zm=(pts[0][2]+pts[1][2]+pts[2][2]+pts[3][2])/4;
+    quads.push({pp,d:(pp[0][2]+pp[1][2]+pp[2][2]+pp[3][2])/4,zm});
+  }
+  quads.sort((a,b)=>a.d-b.d);
+  ctx.lineWidth=0.6;ctx.strokeStyle='rgba(255,255,255,0.10)';
+  for(const q of quads){ctx.beginPath();ctx.moveTo(q.pp[0][0],q.pp[0][1]);for(let k=1;k<4;k++)ctx.lineTo(q.pp[k][0],q.pp[k][1]);ctx.closePath();ctx.fillStyle=col(q.zm/(0.5*K1));ctx.globalAlpha=0.93;ctx.fill();ctx.globalAlpha=1;ctx.stroke()}
+  for(const L of lines){
+    ctx.beginPath();for(let k=0;k<=48;k++){const t=-1+2*k/48,x=t*Math.cos(L.a),y=t*Math.sin(L.a),p=pr(x,y,surf(x,y,th)+0.012);k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])}
+    ctx.setLineDash(L.dash||[]);ctx.lineWidth=L.w;ctx.strokeStyle=L.c;ctx.lineCap='round';ctx.shadowColor=L.glow||'transparent';ctx.shadowBlur=L.glow?12:0;ctx.stroke();ctx.shadowBlur=0;ctx.setLineDash([]);
+  }
+  if(ball){const t=0.86*Math.sin(ball.t),x=t*Math.cos(ball.a),y=t*Math.sin(ball.a),p=pr(x,y,surf(x,y,th)+0.03);ctx.beginPath();ctx.arc(p[0],p[1],6.5,0,7);ctx.fillStyle='#fff';ctx.shadowColor='#fff';ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0}
+}
+function drawSlice(){
+  const c=document.getElementById('slice'),ctx=c.getContext('2d'),W=c.width,H=c.height;ctx.clearRect(0,0,W,H);
+  const s=shown/100,pad=10,base=H-22;
+  ctx.strokeStyle='#3a3e4a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pad,base);ctx.lineTo(W-pad,base);ctx.stroke();
+  const curve=(k,color,w,dash)=>{ctx.beginPath();for(let i=0;i<=60;i++){const t=-1+2*i/60,x=pad+(W-2*pad)*(t+1)/2,y=base-(base-10)*k*t*t;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.setLineDash(dash||[]);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke();ctx.setLineDash([])};
+  curve(1,'rgba(255,255,255,.45)',2,[6,6]);curve(s,'#ff7a5c',4);
+  ctx.font='20px "IBM Plex Mono",monospace';ctx.fillStyle='#8f93a3';ctx.textAlign='center';ctx.fillText('nudge →',W/2,H-2);
+}
+const cA=document.getElementById('cA'),cB=document.getElementById('cB');let tt=0,last=0;
+function frame(ts){
+  const dt=Math.min(50,ts-last||16);last=ts;
+  if(view.auto&&!view.drag)view.yaw+=dt*0.00016;
+  delta+=(target-delta)*Math.min(1,dt*0.006);shown+=(MODES[mode].s-shown)*Math.min(1,dt*0.006);tt+=dt*0.0022;
+  drawBowl(cA,TA,[{a:TA,c:'#ff7a5c',w:3.5,glow:'rgba(255,122,92,.9)'}],{a:TA,t:tt});
+  drawBowl(cB,TB,[{a:TB,c:'rgba(255,255,255,.55)',w:1.8,dash:[5,6]},{a:TB+delta,c:'#ff7a5c',w:3.5,glow:'rgba(255,122,92,.9)'}],{a:TB+delta,t:tt});
+  document.getElementById('pct').textContent=Math.round(shown);drawSlice();
+  requestAnimationFrame(frame);
+}
+const mb=document.getElementById('modes');
+MODES.forEach((m,i)=>{const b=document.createElement('button');b.type='button';b.textContent=m.label;b.setAttribute('aria-pressed',i===0);b.onclick=()=>{mode=i;target=deltaFor(m.s);[...mb.children].forEach((c,j)=>c.setAttribute('aria-pressed',j===i));document.getElementById('rtext').textContent=m.t};mb.appendChild(b)});
+document.getElementById('rtext').textContent=MODES[0].t;
+[cA,cB].forEach(c=>{let px=0,py=0;
+  c.addEventListener('pointerdown',e=>{view.drag=true;px=e.clientX;py=e.clientY;c.setPointerCapture(e.pointerId)});
+  c.addEventListener('pointermove',e=>{if(!view.drag)return;view.yaw+=(e.clientX-px)*0.008;view.el=Math.min(1.25,Math.max(0.25,view.el+(e.clientY-py)*0.005));px=e.clientX;py=e.clientY});
+  const up=()=>{view.drag=false};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up)});
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

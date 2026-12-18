@@ -1,0 +1,8 @@
+__pycache__/
+.DS_Store
+.vercel/
+results/v0/
+results/*smoke*
+results/_status*
+results/*.log
+results/night_call_id.txt
